@@ -143,7 +143,7 @@ In a dense $Q$ we have $d (d-1) \/ 2$ coefficients $B_(i j)$, which is too many
 for large models. But in most models the majority of them are exactly zero.
 We call the parameters $y_j$ that do appear in row $i$ the _parents_ of parameter $y_i$,
 $
-  P(i) = {j < i : B_(i j) != 0}.
+  P(i) := {j < i : B_(i j) != 0}.
 $
 
 (todo fix llm text until next paragraph) So when is $B_(i j)$ zero? Exactly when
@@ -151,22 +151,28 @@ $y_i$ and $y_j$ are conditionally independent given the parameters
 $y_(< i)$. But this is a statement about the _marginal_ distribution of $y_1,
 dots, y_i$, whereas the model directly tells us about conditional independence
 in the _joint_ distribution: $Q_(i j) = 0$ means $y_i perp y_j | y_(-i j)$.
-Let's write $G$ for the graph with nodes $y$ and edges $e_ij$ where $Q_(i j) != 0$.
+Let's write $G$ for the graph with nodes $y$ and edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
 
-To get from the joint to the marginals, we can integrate out the last parameter
-$y_d$. For a Gaussian this replaces the precision by its Schur complement,
+To get from the joint distribution of $y$ to the marginal distribution of $y_(-d)$, we can integrate out the last parameter
+$y_d$. For a Gaussian, the precision of this marginal is the $d-1 times d-1$ Schur complement of $y_d$ in $Q$:
 $
-  Q' = Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d),
+  Q' = Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d).
 $
-and the correction term can only be nonzero for pairs of parameters that were
-both neighbours of $y_d$. So integrating out a parameter connects all of its
-neighbours with each other. If we keep going and integrate out $y_d, y_(d-1),
-dots, y_(i+1)$, we get the graph of the marginal of $y_1, dots, y_i$, and the
-edges from $i$ to earlier parameters in that graph are the parents:
+and the correction term $Q_(< d, d) Q_(d, < d) \/ Q_(d d)$ can only be nonzero for pairs of parameters $y_z, y_w$ that 
+both neighboured $y_d$ in $G$. Specifically, for two variables $y_z, y_w$, the marginal precision entry is 
 $
-  P(i) = {j < i : (i, j) in G union "fill"}.
+ Q'_(z w) = Q_(z w) - Q_(z d) Q_(w d) \/ Q_(d d).
 $
-The new edges are called _fill_, and this is exactly the symbolic phase of a
+If either $Q_(z d)$ or $Q_(w d)$ are zero, then the correction is zero and $Q'_(z w)=Q_(z w)$. 
+But if both are connected to $y_d$ in $G$, then then $Q'_(z w)$ is nonzero and 
+thus $G'$ has an edge between $y_z$ and $y_w$.
+If we keep going and integrate out $y_d, y_(d-1),
+dots, y_(i+1)$, we get the graph of the marginal of $y_1, dots, y_i$, and the nonzero
+edges from $y_i$ to $y_(< i)$ in its associated graph connect its parents:
+$
+  P(i) = {j < i : (i, j) in E(G) union "fill"}.
+$
+where _fill_ is the set of edges absent from $E(G)$ but present in the resulting graph. This is exactly the symbolic phase of a
 sparse Cholesky factorisation: $L$ is the Cholesky factor of $Q$ with the
 parameters eliminated from last to first, and its extra nonzeros are the usual
 fill-in.
