@@ -35,12 +35,12 @@ $
 
 Running HMC with the identity metric on $p_cal(A)$ is the same thing as running
 HMC on $cal(T)$ with the metric pushed forward by $F$ (Appendix B of the paper),
-so choosing $F$ is choosing a position-dependent mass matrix -- a flat
+so choosing $F$ is choosing a position-independent mass matrix -- a flat
 Riemannian metric.
 
 If the adapted distribution $p_cal(A)$ is close to a standard normal $q =
 cal(N)(0, I)$, it makes sense to modify the leapfrog step to take advantage of
-this. Instead of splitting the Hamiltonian $H = K + V$, we split it into the
+this. Instead of splitting the Hamiltonian $H = K(p) + V(q)$, we split it into the
 Hamiltonian $H = H_q + H_(q p)$, where $H_q$ is the Hamiltonian of the standard
 normal distribution $q$, and $H_(q p)$ is a correction to recover $H$:
 $
@@ -48,29 +48,33 @@ $
   H_(q p) (x, rho) = -log ((p_cal(A)(x)) / q(x)).
 $
 
-A leapfrog step with this split makes a half-step in the exact flow of $H_q$,
-which is just a rotation, then a momentum kick along $nabla log (p_cal(A) / q)$, and then another half-step in the exact
-flow of $H_q$. The closer the adapted distribution is to a standard normal, the
-smaller the gradient step becomes, and the more accurate the integrator is. The
-fisher divergence
+A leapfrog scheme with this split makes a half-step in the exact flow of $H_q$,
+which is just a rotation, then a momentum kick along $nabla log (p_cal(A) / q)$, 
+and then another half-step in the exact flow of $H_q$:
+$
+  Phi_epsilon = Phi^(H_q)_(epsilon \/ 2) compose Phi^(H_(q p))_epsilon compose Phi^(H_q)_(epsilon \/ 2).
+$
+The closer the adapted distribution is to a standard normal, the
+smaller the gradient step $Phi^(H_(q p))_epsilon$ becomes, and the more accurate the integrator is. The
+Fisher divergence
 $
   D_F (p_cal(A) \| q) = integral norm(partial_x log((p_cal(A)(x)) / q(x)))^2 p_cal(A)(x) dif x  = integral norm(partial_x log p_cal(A)(x) + x)^2 p_cal(A)(x) dif x
 $
-is exactly the expected squared norm of that gradient. This makes it a natural
-measure of how close the adapted distribution is to a standard normal. As the
-distance approaches zero, the integration error vanishes and the leapfrog step
+is exactly the expected squared norm of the momentum kick $nabla log (p_cal(A) / q)$. This makes it a natural
+measure of how close the adapted distribution is to a standard normal. As D_F (p_cal(A) \| q) 
+approaches zero, the integration error vanishes and the leapfrog step
 becomes exact, irrespective of the step size or the dimension of the space. At
 that point one leapfrog with step size $pi / 2$ gives us an independent posterior
 draw.
 
-We use this objective during warmup of the sampler: We start with a simple
+We use this objective during warmup of the sampler: we start with a simple
 preconditioning function $F$, and use it to produce a couple of posterior draws.
 We then fit $F$ to minimize the Fisher divergence of the adapted distribution,
 with those draws and their scores. We then use the new $F$ to produce more
 draws, and repeat the process. After warmup the preconditioner is fixed.
 
 Compared to minimizing KL divergence, which is the usual approach in mass matrix
-adaptation and variational inference, this has several advantages: It keeps the
+adaptation and variational inference, this has several advantages: it keeps the
 adapted distribution smoother, because it uses derivative information. We can
 also estimate it directly, without a missing constant, so that the estimated
 values are interpretable. Since we use the forward Fisher divergence, and
@@ -101,7 +105,7 @@ Based on this objective, our previous paper developed three different classes of
 affine preconditioners: diagonal, dense and low-rank plus diagonal.
 Generalizations that use nonlinear transformations seem straightforward at
 first: We simply replace the linear transformation by a normalizing flow like
-for instance a coupling flow. While this does work to some extend (nutpie has
+for instance a coupling flow. While this does work to some extent (nutpie has
 had an implementation since ??) we ran into practical issues quickly. As the
 flow becomes more flexible, we need more and more warmup draws to fit it
 reasonably. To make these ideas more scalable, we use model specific
@@ -114,7 +118,7 @@ non-linear transformations.
 
 = Triangular linear maps
 
-Let's start by assuming that our posterior distribution is Gaussian, with mean
+Let's start by assuming that our posterior distribution is a $d$-dimensional Gaussian, with mean
 $mu$ and precision $Q$. Let's also assume that $Q$ is sparse, with a known
 sparsity pattern (we will discuss later, how to get this from the model). We
 want to find a linear map $F$ that transforms the posterior into a standard
@@ -131,7 +135,7 @@ $B$ strictly lower triangular. Then we can read off $F^(-1)(y) = D (I - B) (y -
 mu)$ row by row. With the scalar function $"Affine"(sigma, nu)(x) = sigma x + nu$,
 $
   F^(-1)_i (y) = "Affine"(sigma_i, nu_i)^(-1)(y_i), quad
-  sigma_i = d_i^(-1), quad
+  sigma_i = D_i^(-1), quad
   nu_i = mu_i + sum_(j < i) b_(i j) (y_j - mu_j).
 $
 
