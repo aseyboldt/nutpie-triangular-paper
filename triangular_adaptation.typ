@@ -198,7 +198,7 @@ and we have $k (k-1) \/ 2$ extra coefficients.
   placement: auto,
 ) <fig:fill>
 
-Parameters that couple many others should come early. Hierarchical scale
+Parameters that interact with many others in the precision matrix should come early. Hierarchical scale
 parameters are the typical example. We use standard fill-reducing orderings in
 nutpie, METIS or AMD, applied to the reversed order. For instance, in centred
 eight schools, each $theta_j$ is connected to $mu$ and $log tau$, and $mu$ to
