@@ -254,8 +254,9 @@ $
   placement: auto,
 ) <fig:slices>
 
-In the linear case, the transformer is an inverse affine map, and the
-conditioner is a linear function of the parents:
+Depending on the type of transformer we're using, the function will be parametrized differently. We will use 
+$pi_i$ to refer to the parameters of the transformer acting on $y_i$. In the linear case, the transformer is 
+an inverse affine map, and the conditioner is a linear function of the parents:
 $
   T(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
   C(i, y_P(i)) = (m_i, s_i) = (mu_i + sum_(j in P(i)) b_(i j) (y_j - mu_j), -log d_i).
@@ -277,7 +278,7 @@ $pi_i = sum_k C_k (i, y_P(i))$.
 
 = Choosing the transformer and conditioner
 
-We can control how expressive the preconditioner is, by making choices about
+We can control how expressive the preconditioner is by making choices about
 the transformer and the conditioner.
 
 We support four transformers: The simplest is to just stick with affine. With a
@@ -291,23 +292,23 @@ A single `sas` layer is a smooth, monotone map built by applying `asinh`,
 affinely changing its output, and applying `sinh` again. In the generative
 direction, from an adapted value $x$ to a target value $y$, it is
 $
-  T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
+  T(y; pi) = T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
   gamma = exp("asinh"(alpha)), quad delta = exp("asinh"(beta)), quad
   s = exp(kappa "asinh"(sigma / kappa)).
 $
 Here $m$ and $nu$ are output and input shifts, $s$ is a positive scale, $gamma$
-controls tail weight, and $delta$ controls skewness. $kappa$ is a fixed hyper
-parameter that prevents exponential blowup of the scale for large inputs. By
-default $kappa = 3$. Setting all coefficients to zero gives the identity, and
+controls tail weight, and $delta$ controls skewness. $kappa$ is a fixed hyperparameter 
+that prevents exponential blowup of the scale for large inputs. By
+default $kappa = 3$. Setting all coefficients to zero gives the identity, $T(y) = y$, and
 stacking layers composes these monotone shape changes. `asymmetric_sas` allows
 different tail-weight parameters on either side of a center, while `tangent_sas`
 uses an alternative centered parameterization of skew and tail weight.
 
-The conditioner computes those coefficients from the parents. We have three
-different ways of doing that: a constant, a linear function of the parents, and
-a small MLP. The linear function can be split into a location skip and a scale
-skip, which are linear functions of the parents that add to the location and
-log-scale coefficients.
+The conditioner $C$ computes $pi_i$ as a function of $y_P(i)$. $C$ 
+can take three forms: it can be a constant, it can be a linear function of $y_P(i)$, or it can be 
+a small Multi-Layer Perceptron (MLP). The linear function can be split into a location skip and a scale
+skip, which are linear functions of the parents that add to the location parameters $m$ and the 
+log-scale coefficients $s$, respectively.
 
 All the pieces have their own ridge penalties, and the MLPs start with outputs
 close to zero. The first fits of a new flow only use the sparse linear part, and
