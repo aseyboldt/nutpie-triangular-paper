@@ -254,11 +254,11 @@ $
   placement: auto,
 ) <fig:slices>
 
-Depending on the type of transformer we're using, the function will be parametrized differently. We will use 
+Depending on the type of transformer we're using, $T$ will be parametrized differently. We will use 
 $pi_i$ to refer to the parameters of the transformer acting on $y_i$. In the linear case, the transformer is 
 an inverse affine map, and the conditioner is a linear function of the parents:
 $
-  T(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
+  T_(aff)(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
   C(i, y_P(i)) = (m_i, s_i) = (mu_i + sum_(j in P(i)) b_(i j) (y_j - mu_j), -log d_i).
 $
 
@@ -292,16 +292,17 @@ A single `sas` layer is a smooth, monotone map built by applying `asinh`,
 affinely changing its output, and applying `sinh` again. In the generative
 direction, from an adapted value $x$ to a target value $y$, it is
 $
-  T(y; pi) = T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
+  T_(sas)(y; pi) := T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
   gamma = exp("asinh"(alpha)), quad delta = exp("asinh"(beta)), quad
   s = exp(kappa "asinh"(sigma / kappa)).
 $
 Here $m$ and $nu$ are output and input shifts, $s$ is a positive scale, $gamma$
 controls tail weight, and $delta$ controls skewness. $kappa$ is a fixed hyperparameter 
 that prevents exponential blowup of the scale for large inputs. By
-default $kappa = 3$. Setting all coefficients to zero gives the identity, $T(y) = y$, and
-stacking layers composes these monotone shape changes. `asymmetric_sas` allows
-different tail-weight parameters on either side of a center, while `tangent_sas`
+default, $kappa = 3$. T_(sas) is monotone in $y$, and setting all coefficients to zero gives 
+the identity, $T(y) = y$. Stacking `sas` layers composes these monotone shape changes. 
+
+`asymmetric_sas` allows different tail-weight parameters on either side of a center, while `tangent_sas`
 uses an alternative centered parameterization of skew and tail weight.
 
 The conditioner $C$ computes $pi_i$ as a function of $y_P(i)$. $C$ 
@@ -338,8 +339,8 @@ $
 
 
 The parameters of the conditioners in $F$ can be optimized with first order
-methods like Adam or L-BFGS, but they tend to often stall long before we reach a
-good minimum. But we can make more use of the problem structure: On the adapted
+methods like Adam or L-BFGS, but they often tend to stall long before attaining a
+good minimum. But we can make more use of the problem structure: on the adapted
 space we have the metric of the standard normal, which we also use to define the
 Hamiltonian. The pullback of that to the parameters of $F$ gives us a natural
 metric on the parameter space. Since our objective is a non-linear least squares
@@ -354,12 +355,12 @@ for the conjugate gradient solve.
 
 = Implementation
 
-The loss function itself already contains the jacobian of $F$, so that gradients
+The loss function itself already contains the Jacobian of $F$, so that gradients
 of the loss with respect to the parameters of $F$ use second order information.
 As the loss function also makes heavy use of ragged arrays, it is not well-suited
 to current autodiff frameworks like Jax.
 
-We used a combination of hand-written jax code as reference and partially-LLM
+We used a combination of hand-written Jax code as reference and partially-LLM
 generated code for the derivatives in Rust. This allowed us reasonably quick
 iteration with verifiable results, but also decent run-time performance.
 
