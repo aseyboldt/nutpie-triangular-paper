@@ -131,29 +131,35 @@ transforms the posterior joint distribution of our parameters $y$ into a standar
 By restricting $L$ to be lower triangular with a positive diagonal, the choice becomes 
 unique, and $L^top L = Q$ is the (reversed) Cholesky factorization of $Q$.
 
-To make use of the sparsity of $Q$ we use the well developed theory of sparse
+To make use of the sparsity of $Q$, we use the well developed theory of sparse
 Cholesky factorizations. We write $L = D (I - B)$ with $D$ positive diagonal and
 $B$ strictly lower triangular. Then we can read off $F^(-1)(y) = D (I - B) (y -
-mu)$ row by row. With the scalar function $"Affine"(sigma, nu)(y) = sigma y + nu$,
+mu)$ row by row. Letting $"Affine"(sigma, nu)(y) = sigma y + nu$, we can evaluate $F^(-1)
+index-by-index as
 $
   F^(-1)_i (y) = "Affine"(sigma_i, nu_i)^(-1)(y_i), quad
   sigma_i = D_i^(-1), quad
   nu_i = mu_i + sum_(j < i) B_(i j) (y_j - mu_j).
 $
 
-In a dense $Q$ we have $d (d-1) \/ 2$ coefficients $B_(i j)$, which is too many
+A dense $Q$ will have $d (d-1) \/ 2$ non-zero values $B_(i j)$, which is too many
 for large models. But in most models the majority of them are exactly zero.
-We call the parameters $y_j$ that do appear in row $i$ the _parents_ of parameter $y_i$,
+We call the parameters $y_j$ that do appear with non-zero values in row $i$ of $B$ the _parents_ of parameter $y_i$,
 $
   P(i) := {j < i : B_(i j) != 0}.
 $
 
-(todo fix llm text until next paragraph) So when is $B_(i j)$ zero? Exactly when
-$y_i$ and $y_j$ are conditionally independent given the parameters
-$y_(< i)$. But this is a statement about the _marginal_ distribution of $y_1,
-dots, y_i$, whereas the model directly tells us about conditional independence
-in the _joint_ distribution: $Q_(i j) = 0$ means $y_i perp y_j | y_(-i j)$.
-Let's write $G$ for the graph with nodes $y$ and edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
+We can think of the joint distribution of $y$ being factorized as $p(y_0)p(y_1|y_0)...p(y_d|y_(-d))$. There are
+many orderings in which this factorization can be done, each with different frequencies of non-zero values
+$B_(ij)$ they incur.
+
+$B_(i j)=0$ if and only if $y_i$ and $y_j$ are conditionally
+independent given the parameters $y_(< i)$. But this is a conditional independence
+_under the marginal distribution of $y_1, dots, y_i$_, not under the joint distribution of the full $y$.
+$Q_(i j) = 0$ implies $y_i perp y_j | y_(-i j)$, but it does not imply $y_i perp y_j | y_(< i)$. This means
+that entries in $B_ij$ can be nonzero even when $Q_ij = 0$.
+
+To illustrate this, let's write $G$ for the graph with nodes $y$ and edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
 
 To get from the joint distribution of $y$ to the marginal distribution of $y_(-d)$, we can integrate out the last parameter
 $y_d$. For a Gaussian, the precision of this marginal is the $d-1 times d-1$ Schur complement of $y_d$ in $Q$:
