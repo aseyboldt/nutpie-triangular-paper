@@ -119,8 +119,10 @@ non-linear transformations.
 = Triangular linear maps
 
 Let's start by assuming that our posterior distribution is a $d$-dimensional Gaussian, with mean
-$mu$ and precision $Q$. Let's also assume that $Q$ is sparse, with a known
-sparsity pattern (we will discuss later, how to get this from the model). We
+$mu$ and precision $Q := \Sigma^(-1)$. We parametrize the distribution by its 
+precision because of its nice property that if $y$ is distributed according to a multivariate Gaussian, 
+then $Q_(ij) = 0$ when $y_i perp y_j | y_(-i j)$ (conditional independence). A graphical model admits 
+a straightforward way of deducing the sparsity pattern. We
 want to find a linear map $F$ that transforms the posterior into a standard
 normal distribution.
 
