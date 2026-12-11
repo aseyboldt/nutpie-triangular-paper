@@ -61,7 +61,7 @@ $
   D_F (p_cal(A) \| q) = integral norm(partial_x log((p_cal(A)(x)) / q(x)))^2 p_cal(A)(x) dif x  = integral norm(partial_x log p_cal(A)(x) + x)^2 p_cal(A)(x) dif x
 $
 is exactly the expected squared norm of the momentum kick $nabla log (p_cal(A) / q)$. This makes it a natural
-measure of how close the adapted distribution is to a standard normal. As D_F (p_cal(A) \| q) 
+measure of how close the adapted distribution is to a standard normal. As $D_F (p_cal(A) \| q)$
 approaches zero, the integration error vanishes and the leapfrog step
 becomes exact, irrespective of the step size or the dimension of the space. At
 that point one leapfrog with step size $pi / 2$ gives us an independent posterior
@@ -118,53 +118,68 @@ non-linear transformations.
 
 = Triangular linear maps
 
-Let's start by assuming that our posterior distribution is a $d$-dimensional Gaussian, with mean
-$mu$ and precision $Q := \Sigma^(-1)$. We parametrize the distribution by its 
-precision because of its nice property that if $y$ is distributed according to a multivariate Gaussian, 
-then $Q_(ij) = 0$ when $y_i perp y_j | y_(-i j)$ (conditional independence). A graphical model admits 
-a straightforward way of deducing the sparsity pattern. We
-want to find a linear map $F$ that transforms the posterior into a standard
-normal distribution.
+Let's start by assuming that our posterior distribution over $y$ is a $d$-dimensional Gaussian, with mean
+$mu$ and precision $Q := Sigma^(-1)$. The precision has a nice property 
+that if $y$ is distributed according to a multivariate Gaussian, 
+then $Q_(i j) = 0$ when $y_i perp y_j | y_(-(i,j))$ (conditional independence). 
+We can equivalently represent our Gaussian as a graph $G$ with a set of nodes 
+$y_i$ and a set of edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
 
-Any factorization $L^top L = Q$ gives a linear map $F(y) = L^(-1) y + mu$ that
-transforms the posterior joint distribution of our parameters $y$ into a standard normal. 
+We want to find a linear map $F$ that transforms the posterior into a standard
+normal distribution. Any factorization $L^top L = Q$ gives a linear map $F(y) = L^(-1) y + mu$ 
+that transforms the distribution of $y$ into a standard normal. 
 By restricting $L$ to be lower triangular with a positive diagonal, the choice becomes 
-unique, and $L^top L = Q$ is the (reversed) Cholesky factorization of $Q$.
+unique, and $L^top L = Q$ is the (reversed) Cholesky factorization of $Q$. 
 
-To make use of the sparsity of $Q$, we use the well developed theory of sparse
-Cholesky factorizations. We write $L = D (I - B)$ with $D$ positive diagonal and
+We write $L = D (I - B)$ with $D$ positive diagonal and
 $B$ strictly lower triangular. Then we can read off $F^(-1)(y) = D (I - B) (y -
-mu)$ row by row. Letting $"Affine"(sigma, nu)(y) = sigma y + nu$, we can evaluate $F^(-1)
-index-by-index as
+mu)$ row by row: letting $"Affine"(sigma, nu)(y) = sigma y + nu$, we can evaluate $F^(-1)$
+at each entry of $y$ as
 $
   F^(-1)_i (y) = "Affine"(sigma_i, nu_i)^(-1)(y_i), quad
   sigma_i = D_i^(-1), quad
   nu_i = mu_i + sum_(j < i) B_(i j) (y_j - mu_j).
 $
 
-A dense $Q$ will have $d (d-1) \/ 2$ non-zero values $B_(i j)$, which is too many
-for large models. But in most models the majority of them are exactly zero.
-We call the parameters $y_j$ that do appear with non-zero values in row $i$ of $B$ the _parents_ of parameter $y_i$,
+If $Q$ is dense, then $B_(i j)$ will have $d (d-1) \/ 2$ nonzero values. In 
+sufficiently large models, this is too many for it to be computationally efficient
+to use a triangular map at each draw. But for most posterior distributions 
+over parameter spaces induced by Bayesian models, the majority of entries $Q_(i j)$ 
+are in fact exactly zero due to the model's graphical structure.
+As we just showed, a fixed $Q$ has a unique $L$. But in fact there is no
+particular, necessary ordering of the parameter vector $y$ we must abide by. 
+This permits us to seek a permutation $P$ such that $P Q P^T$ has a more sparse $L$ corresponding to it. Another way to think 
+about the possible permutations is to think about the different ways to
+factorize our multivariate Gaussian distribution. The full joint distribution is
+$
+p(y_0,y_1,dots,y_d),
+$ 
+which is equal to
+$
+p(y_0)p(y_1|y_0)...p(y_d|y_(-d)),
+$ 
+in any order $1:d$ we'd like. The different possible orders of factorization correspond to the
+different Cholesky factorizations of $P Q P^T$ for different values of $P$.
+This task is optimized by
+a well-developed theory of sparse Cholesky factorizations. We first introduce some terminology.
+
+
+For a given $Q$, if $B_(i j) != 0$ in the Cholesky factorization, then we say that the 
+parameter $y_j$ is a _parent_ of parameter $y_i$. We denote the set of parents of $y_i$ as
 $
   P(i) := {j < i : B_(i j) != 0}.
 $
 
-We can think of the joint distribution of $y$ being factorized as $p(y_0)p(y_1|y_0)...p(y_d|y_(-d))$. There are
-many orderings in which this factorization can be done, each with different frequencies of non-zero values
-$B_(ij)$ they incur.
-
-$B_(i j)=0$ if and only if $y_i$ and $y_j$ are conditionally
-independent given the parameters $y_(< i)$. But this is a conditional independence
-_under the marginal distribution of $y_1, dots, y_i$_, not under the joint distribution of the full $y$.
-$Q_(i j) = 0$ implies $y_i perp y_j | y_(-i j)$, but it does not imply $y_i perp y_j | y_(< i)$. This means
-that entries in $B_ij$ can be nonzero even when $Q_ij = 0$.
+Note that $Q_(i j) = 0$ implies $y_i perp y_j | y_(-i j)$, but it does _not_
+imply that $y_i perp y_j | y_(< i)$. This means
+that entries in $B_(i j)$ can be nonzero even when $Q_(i j) = 0$.
 
 To illustrate this, let's write $G$ for the graph with nodes $y$ and edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
 
 To get from the joint distribution of $y$ to the marginal distribution of $y_(-d)$, we can integrate out the last parameter
 $y_d$. For a Gaussian, the precision of this marginal is the $d-1 times d-1$ Schur complement of $y_d$ in $Q$:
 $
-  Q' = Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d).
+  Q' := Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d).
 $
 and the correction term $Q_(< d, d) Q_(d, < d) \/ Q_(d d)$ can only be nonzero for pairs of parameters $y_z, y_w$ that 
 both neighboured $y_d$ in $G$. Specifically, for two variables $y_z, y_w$, the marginal precision entry is 
@@ -186,14 +201,25 @@ parameters eliminated from last to first, and its extra nonzeros are the usual
 fill-in.
 
 = Choosing the order
+We can think of the joint distribution of $y$ being factorized as 
+$p(y_0)p(y_1|y_0)...p(y_d|y_(-d))$. The number of nonzero values in the 
+resulting $B$ is heavily dependent upon the choice of ordering of this factorization.
 
-How much fill we get depends a lot on the order of the parameters. A star is the
-simplest example: a hub $h$ that is connected to leaves $ell_1, dots, ell_k$,
-which are not connected to each other. If $h$ comes first, nothing is integrated
-out before the leaves are done, there is no fill, and every leaf just has $h$ as
-its parent. If $h$ comes last, it is integrated out first, which connects all
-the leaves with each other. Then leaf $ell_j$ has all earlier leaves as parents,
-and we have $k (k-1) \/ 2$ extra coefficients.
+A star-shaped graph is the simplest illustration of this phenomenon. Consider a "hub" node 
+$h$ that is connected to "leaf" nodes $ell_1, dots, ell_k$, which are not connected to each 
+other. If $h$ comes first, we factorize the joint distribution as 
+$
+p(h)p(ell_1 | h) dots p(ell_k | h).
+$
+Each consecutive multiplicand is conditioned on only one element. If $h$ comes last, on the other hand,
+it is integrated out first. This connects all
+the leaves with each other and we get something like
+$
+p(ell_1)p(ell_2 | ell_1) dots p(ell_k | ell_(1 : k-1))p(h | ell_(1:k)).
+$
+
+Here, a leaf $ell_j$ has all earlier leaves as parents,
+and we have $k (k-1) \/ 2$ extra non-zero entries in $L$.
 
 #figure(
   fill-figure,
@@ -206,18 +232,19 @@ and we have $k (k-1) \/ 2$ extra coefficients.
   placement: auto,
 ) <fig:fill>
 
-Parameters that interact with many others in the precision matrix should come early. Hierarchical scale
+This example motivates the principle that parameters that 
+interact with many others in the precision matrix should come early. Hierarchical scale
 parameters are the typical example. We use standard fill-reducing orderings in
-nutpie, METIS or AMD, applied to the reversed order. For instance, in centred
-eight schools, each $theta_j$ is connected to $mu$ and $log tau$, and $mu$ to
+nutpie, METIS or AMD, applied to the reversed order. For instance, in the centered
+eight schools model, each $theta_j$ is connected to $mu$ and $log tau$, and $mu$ to
 $log tau$. With the order $log tau, mu, theta_1, dots, theta_8$ there is no fill
 at all: $P(mu) = {log tau}$ and $P(theta_j) = {log tau, mu}$.
 
 The order also decides how sequential the map is. The inverse $F^(-1)$ is always
-fully parallelizable for each variable, but $F$ itself only variables whose
+fully parallelizable across variables, but in evaluating $F$ itself, only variables whose
 parents are already known can be computed together. The _level_ of a parameter
 is the length of its longest chain of parents, and the number of levels is the
-number of steps we can't parallelise. Eight schools has three.
+parallel depth of evaluating $F$. Eight schools has three.
 
 We will later see that the order has further consequences in the non-linear
 case, where it can also influence how complex the non-linear maps are. For this
@@ -266,7 +293,7 @@ Depending on the type of transformer we're using, $T$ will be parametrized diffe
 $pi_i$ to refer to the parameters of the transformer acting on $y_i$. In the linear case, the transformer is 
 an inverse affine map, and the conditioner is a linear function of the parents:
 $
-  T_(aff)(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
+  T_"aff"(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
   C(i, y_P(i)) = (m_i, s_i) = (mu_i + sum_(j in P(i)) b_(i j) (y_j - mu_j), -log d_i).
 $
 
@@ -300,14 +327,14 @@ A single `sas` layer is a smooth, monotone map built by applying `asinh`,
 affinely changing its output, and applying `sinh` again. In the generative
 direction, from an adapted value $x$ to a target value $y$, it is
 $
-  T_(sas)(y; pi) := T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
+  T_"sas"(y; pi) := T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
   gamma = exp("asinh"(alpha)), quad delta = exp("asinh"(beta)), quad
   s = exp(kappa "asinh"(sigma / kappa)).
 $
 Here $m$ and $nu$ are output and input shifts, $s$ is a positive scale, $gamma$
 controls tail weight, and $delta$ controls skewness. $kappa$ is a fixed hyperparameter 
 that prevents exponential blowup of the scale for large inputs. By
-default, $kappa = 3$. T_(sas) is monotone in $y$, and setting all coefficients to zero gives 
+default, $kappa = 3$. $T_"sas"$ is monotone in $y$, and setting all coefficients to zero gives 
 the identity, $T(y) = y$. Stacking `sas` layers composes these monotone shape changes. 
 
 `asymmetric_sas` allows different tail-weight parameters on either side of a center, while `tangent_sas`
