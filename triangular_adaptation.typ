@@ -141,43 +141,27 @@ $
   nu_i = mu_i + sum_(j < i) B_(i j) (y_j - mu_j).
 $
 
-If $Q$ is dense, then $B_(i j)$ will have $d (d-1) \/ 2$ nonzero values. In 
-sufficiently large models, this is too many for it to be computationally efficient
-to use a triangular map at each draw. But for most posterior distributions 
-over parameter spaces induced by Bayesian models, the majority of entries $Q_(i j)$ 
-are in fact exactly zero due to the model's graphical structure.
-As we just showed, a fixed $Q$ has a unique $L$. But in fact there is no
-particular, necessary ordering of the parameter vector $y$ we must abide by. 
-This permits us to seek a permutation $P$ such that $P Q P^T$ has a more sparse $L$ corresponding to it. Another way to think 
-about the possible permutations is to think about the different ways to
-factorize our multivariate Gaussian distribution. The full joint distribution is
+Note that each successive transformation of $y_i$ is a linear combination of previous entries.
+Recall $F_i$ transforms $y_i$ so that $F^(-1)_i (y)_i tilde cal(N) (0, 1)$. Thus $B_(i j)$ is the 
+coefficient in the regression
 $
-p(y_0,y_1,dots,y_d),
-$ 
-which is equal to
+y_i = Sigma_(j<i) B_(i j) y_j + epsilon_i, epsilon tilde cal(N)(0,1)
 $
-p(y_0)p(y_1|y_0)...p(y_d|y_(-d)),
-$ 
-in any order $1:d$ we'd like. The different possible orders of factorization correspond to the
-different Cholesky factorizations of $P Q P^T$ for different values of $P$.
-This task is optimized by
-a well-developed theory of sparse Cholesky factorizations. We first introduce some terminology.
-
-
-For a given $Q$, if $B_(i j) != 0$ in the Cholesky factorization, then we say that the 
-parameter $y_j$ is a _parent_ of parameter $y_i$. We denote the set of parents of $y_i$ as
+If $B_(i j) != 0$, then we say that the 
+parameter $y_j$ is a _parent_ of parameter $y_i$. These are the variables which affect the conditional
+distribution $p(y_i|y_(<i))$. We denote the set of parents of $y_i$ as
 $
   P(i) := {j < i : B_(i j) != 0}.
 $
 
 Note that $Q_(i j) = 0$ implies $y_i perp y_j | y_(-i j)$, but it does _not_
-imply that $y_i perp y_j | y_(< i)$. This means
-that entries in $B_(i j)$ can be nonzero even when $Q_(i j) = 0$.
+imply that $y_i perp y_j | y_(< i)$. The former is a weaker condition. As we will
+see in a moment, this means
+that entries $B_(i j)$ can be nonzero even when $Q_(i j) = 0$.
 
-To illustrate this, let's write $G$ for the graph with nodes $y$ and edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
-
-To get from the joint distribution of $y$ to the marginal distribution of $y_(-d)$, we can integrate out the last parameter
-$y_d$. For a Gaussian, the precision of this marginal is the $d-1 times d-1$ Schur complement of $y_d$ in $Q$:
+Thus obtaining the Cholesky factor is an iterative process of marginalizing out the variables.
+To get from the joint distribution of $y$ to the marginal distribution of $y_(-d)$, we integrate out the last parameter
+$y_d$. The precision of this marginal is the $d-1 times d-1$ Schur complement of $y_d$ in $Q$:
 $
   Q' := Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d).
 $
@@ -187,7 +171,7 @@ $
  Q'_(z w) = Q_(z w) - Q_(z d) Q_(w d) \/ Q_(d d).
 $
 If either $Q_(z d)$ or $Q_(w d)$ are zero, then the correction is zero and $Q'_(z w)=Q_(z w)$. 
-But if both are connected to $y_d$ in $G$, then then $Q'_(z w)$ is nonzero and 
+But if both are connected to $y_d$ in $G$, then $Q'_(z w)$ is nonzero and 
 thus $G'$ has an edge between $y_z$ and $y_w$.
 If we keep going and integrate out $y_d, y_(d-1),
 dots, y_(i+1)$, we get the graph of the marginal of $y_1, dots, y_i$, and the nonzero
@@ -201,9 +185,23 @@ parameters eliminated from last to first, and its extra nonzeros are the usual
 fill-in.
 
 = Choosing the order
-We can think of the joint distribution of $y$ being factorized as 
-$p(y_0)p(y_1|y_0)...p(y_d|y_(-d))$. The number of nonzero values in the 
-resulting $B$ is heavily dependent upon the choice of ordering of this factorization.
+
+If $Q$ is dense, then $B_(i j)$ will have $d (d-1) \/ 2$ nonzero values. In 
+sufficiently large models, this is too many entries for it to be computationally efficient
+to use at each MCMC draw. But let us 
+consider the case in which it is sparse.
+While a fixed $Q$ has a unique $L$, there is no necessary 
+ordering of the parameter vector $y$ we must abide by. 
+This permits us to seek a permutation $P$ such that $P Q P^T$ has a more sparse $L$ corresponding to it. Another way to think 
+about the possible permutations is to think about the different ways to
+factorize our multivariate Gaussian distribution. The full joint distribution is
+$
+p(y_0,y_1,dots,y_d) = p(y_i)p(y_j|y_i)p(y_k|y_j,y_i)...p(y_l|y_(-l))
+$ 
+for any permutation of $1:d$ we'd like. These permutations correspond to the
+different Cholesky factorizations of $P Q P^T$ for different values of $P$. 
+The number of nonzero values in the resulting $B$ is heavily dependent upon the 
+choice of ordering of this factorization.
 
 A star-shaped graph is the simplest illustration of this phenomenon. Consider a "hub" node 
 $h$ that is connected to "leaf" nodes $ell_1, dots, ell_k$, which are not connected to each 
@@ -232,6 +230,8 @@ and we have $k (k-1) \/ 2$ extra non-zero entries in $L$.
   placement: auto,
 ) <fig:fill>
 
+The goal is to find a factorization which minimizes the amount of conditioning required.
+This task is optimized by a well-developed theory of sparse Cholesky factorizations.
 This example motivates the principle that parameters that 
 interact with many others in the precision matrix should come early. Hierarchical scale
 parameters are the typical example. We use standard fill-reducing orderings in
@@ -257,6 +257,11 @@ fill-in.
 So far everything was Gaussian, and the map was linear. Triangular transport
 maps @ramgraber2026friendlyintroductiontriangulartransport generalize this
 construction to arbitrary (within reason) posteriors and nonlinear maps.
+
+In sufficiently large models, dense Q is too many entries for it to be computationally efficient
+to use a triangular map at each draw. But for most posterior distributions 
+over parameter spaces induced by Bayesian models, the majority of entries $Q_(i j)$ 
+are in fact exactly zero due to the model's graphical structure.
 
 Instead of the sparsity pattern of the precision matrix, we now use the
 structural sparsity of the Hessian. Two nodes in the graph $G$ are connected, if
@@ -293,7 +298,7 @@ Depending on the type of transformer we're using, $T$ will be parametrized diffe
 $pi_i$ to refer to the parameters of the transformer acting on $y_i$. In the linear case, the transformer is 
 an inverse affine map, and the conditioner is a linear function of the parents:
 $
-  T_"aff"(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
+  T_"aff" (y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
   C(i, y_P(i)) = (m_i, s_i) = (mu_i + sum_(j in P(i)) b_(i j) (y_j - mu_j), -log d_i).
 $
 
@@ -327,7 +332,7 @@ A single `sas` layer is a smooth, monotone map built by applying `asinh`,
 affinely changing its output, and applying `sinh` again. In the generative
 direction, from an adapted value $x$ to a target value $y$, it is
 $
-  T_"sas"(y; pi) := T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
+  T_"sas" (y; pi) := T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
   gamma = exp("asinh"(alpha)), quad delta = exp("asinh"(beta)), quad
   s = exp(kappa "asinh"(sigma / kappa)).
 $
