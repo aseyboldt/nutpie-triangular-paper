@@ -35,12 +35,12 @@ $
 
 Running HMC with the identity metric on $p_cal(A)$ is the same thing as running
 HMC on $cal(T)$ with the metric pushed forward by $F$ (Appendix B of the paper),
-so choosing $F$ is choosing a position-dependent mass matrix -- a flat
+so choosing $F$ is choosing a position-independent mass matrix -- a flat
 Riemannian metric.
 
 If the adapted distribution $p_cal(A)$ is close to a standard normal $q =
 cal(N)(0, I)$, it makes sense to modify the leapfrog step to take advantage of
-this. Instead of splitting the Hamiltonian $H = K + V$, we split it into the
+this. Instead of splitting the Hamiltonian $H = K(p) + V(q)$, we split it into the
 Hamiltonian $H = H_q + H_(q p)$, where $H_q$ is the Hamiltonian of the standard
 normal distribution $q$, and $H_(q p)$ is a correction to recover $H$:
 $
@@ -48,29 +48,33 @@ $
   H_(q p) (x, rho) = -log ((p_cal(A)(x)) / q(x)).
 $
 
-A leapfrog step with this split makes a half-step in the exact flow of $H_q$,
-which is just a rotation, then a momentum kick along $nabla log (p_cal(A) / q)$, and then another half-step in the exact
-flow of $H_q$. The closer the adapted distribution is to a standard normal, the
-smaller the gradient step becomes, and the more accurate the integrator is. The
-fisher divergence
+A leapfrog scheme with this split makes a half-step in the exact flow of $H_q$,
+which is just a rotation, then a momentum kick along $nabla log (p_cal(A) / q)$, 
+and then another half-step in the exact flow of $H_q$:
+$
+  Phi_epsilon = Phi^(H_q)_(epsilon \/ 2) compose Phi^(H_(q p))_epsilon compose Phi^(H_q)_(epsilon \/ 2).
+$
+The closer the adapted distribution is to a standard normal, the
+smaller the gradient step $Phi^(H_(q p))_epsilon$ becomes, and the more accurate the integrator is. The
+Fisher divergence
 $
   D_F (p_cal(A) \| q) = integral norm(partial_x log((p_cal(A)(x)) / q(x)))^2 p_cal(A)(x) dif x  = integral norm(partial_x log p_cal(A)(x) + x)^2 p_cal(A)(x) dif x
 $
-is exactly the expected squared norm of that gradient. This makes it a natural
-measure of how close the adapted distribution is to a standard normal. As the
-distance approaches zero, the integration error vanishes and the leapfrog step
+is exactly the expected squared norm of the momentum kick $nabla log (p_cal(A) / q)$. This makes it a natural
+measure of how close the adapted distribution is to a standard normal. As $D_F (p_cal(A) \| q)$
+approaches zero, the integration error vanishes and the leapfrog step
 becomes exact, irrespective of the step size or the dimension of the space. At
 that point one leapfrog with step size $pi / 2$ gives us an independent posterior
 draw.
 
-We use this objective during warmup of the sampler: We start with a simple
+We use this objective during warmup of the sampler: we start with a simple
 preconditioning function $F$, and use it to produce a couple of posterior draws.
 We then fit $F$ to minimize the Fisher divergence of the adapted distribution,
 with those draws and their scores. We then use the new $F$ to produce more
 draws, and repeat the process. After warmup the preconditioner is fixed.
 
 Compared to minimizing KL divergence, which is the usual approach in mass matrix
-adaptation and variational inference, this has several advantages: It keeps the
+adaptation and variational inference, this has several advantages: it keeps the
 adapted distribution smoother, because it uses derivative information. We can
 also estimate it directly, without a missing constant, so that the estimated
 values are interpretable. Since we use the forward Fisher divergence, and
@@ -101,7 +105,7 @@ Based on this objective, our previous paper developed three different classes of
 affine preconditioners: diagonal, dense and low-rank plus diagonal.
 Generalizations that use nonlinear transformations seem straightforward at
 first: We simply replace the linear transformation by a normalizing flow like
-for instance a coupling flow. While this does work to some extend (nutpie has
+for instance a coupling flow. While this does work to some extent (nutpie has
 had an implementation since ??) we ran into practical issues quickly. As the
 flow becomes more flexible, we need more and more warmup draws to fit it
 reasonably. To make these ideas more scalable, we use model specific
@@ -114,68 +118,106 @@ non-linear transformations.
 
 = Triangular linear maps
 
-Let's start by assuming that our posterior distribution is Gaussian, with mean
-$mu$ and precision $Q$. Let's also assume that $Q$ is sparse, with a known
-sparsity pattern (we will discuss later, how to get this from the model). We
-want to find a linear map $F$ that transforms the posterior into a standard
-normal distribution.
+Let's start by assuming that our posterior distribution over $y$ is a $d$-dimensional Gaussian, with mean
+$mu$ and precision $Q := Sigma^(-1)$. The precision has a nice property 
+that if $y$ is distributed according to a multivariate Gaussian, 
+then $Q_(i j) = 0$ when $y_i perp y_j | y_(-(i,j))$ (conditional independence). 
+We can equivalently represent our Gaussian as a graph $G$ with a set of nodes 
+$y_i$ and a set of edges $E(G)$ where $(i,j) in E(G)$ when $Q_(i j) != 0$.
 
-Any factorization $L^top L = Q$ gives a linear map $F(x) = L^(-1) x + mu$ that
-transforms the posterior into a standard normal. By restricting $L$ to be lower
-triangular with a positive diagonal, the choice becomes unique, and $L^top L =
-Q$ is the (reversed) Cholesky factorization of $Q$.
+We want to find a linear map $F$ that transforms the posterior into a standard
+normal distribution. Any factorization $L^top L = Q$ gives a linear map $F(y) = L^(-1) y + mu$ 
+that transforms the distribution of $y$ into a standard normal. 
+By restricting $L$ to be lower triangular with a positive diagonal, the choice becomes 
+unique, and $L^top L = Q$ is the (reversed) Cholesky factorization of $Q$. 
 
-To make use of the sparsity of $Q$ we use the well developed theory of sparse
-Cholesky factorizations. We write $L = D (I - B)$ with $D$ positive diagonal and
+We write $L = D (I - B)$ with $D$ positive diagonal and
 $B$ strictly lower triangular. Then we can read off $F^(-1)(y) = D (I - B) (y -
-mu)$ row by row. With the scalar function $"Affine"(sigma, nu)(x) = sigma x + nu$,
+mu)$ row by row: letting $"Affine"(sigma, nu)(y) = sigma y + nu$, we can evaluate $F^(-1)$
+at each entry of $y$ as
 $
   F^(-1)_i (y) = "Affine"(sigma_i, nu_i)^(-1)(y_i), quad
-  sigma_i = d_i^(-1), quad
-  nu_i = mu_i + sum_(j < i) b_(i j) (y_j - mu_j).
+  sigma_i = D_i^(-1), quad
+  nu_i = mu_i + sum_(j < i) B_(i j) (y_j - mu_j).
 $
 
-In a dense $Q$ we have $d (d-1) \/ 2$ coefficients $b_(i j)$, which is too many
-for large models. But in most models the majority of them are exactly zero.
-We call the parameters that do appear in row $i$ its _parents_,
+Note that each successive transformation of $y_i$ is a linear combination of previous entries.
+Recall $F_i$ transforms $y_i$ so that $F^(-1)_i (y)_i tilde cal(N) (0, 1)$. Thus $B_(i j)$ is the 
+coefficient in the regression
 $
-  P(i) = {j < i : b_(i j) != 0}.
+y_i = Sigma_(j<i) B_(i j) y_j + epsilon_i, epsilon tilde cal(N)(0,1)
+$
+If $B_(i j) != 0$, then we say that the 
+parameter $y_j$ is a _parent_ of parameter $y_i$. These are the variables which affect the conditional
+distribution $p(y_i|y_(<i))$. We denote the set of parents of $y_i$ as
+$
+  P(i) := {j < i : B_(i j) != 0}.
 $
 
-(todo fix llm text until next paragraph) So when is $b_(i j)$ zero? Exactly when
-$y_i$ and $y_j$ are conditionally independent given the other earlier parameters
-$y_(< i)$. But this is a statement about the _marginal_ distribution of $y_1,
-dots, y_i$, whereas the model directly tells us about conditional independence
-in the _joint_ distribution: $Q_(i j) = 0$ means $y_i perp y_j | y_"rest"$.
-Let's write $G$ for the graph with an edge wherever $Q_(i j) != 0$.
+Note that $Q_(i j) = 0$ implies $y_i perp y_j | y_(-i j)$, but it does _not_
+imply that $y_i perp y_j | y_(< i)$. The former is a weaker condition. As we will
+see in a moment, this means
+that entries $B_(i j)$ can be nonzero even when $Q_(i j) = 0$.
 
-To get from the joint to the marginals, we can integrate out the last parameter
-$y_d$. For a Gaussian this replaces the precision by its Schur complement,
+Thus obtaining the Cholesky factor is an iterative process of marginalizing out the variables.
+To get from the joint distribution of $y$ to the marginal distribution of $y_(-d)$, we integrate out the last parameter
+$y_d$. The precision of this marginal is the $d-1 times d-1$ Schur complement of $y_d$ in $Q$:
 $
-  Q' = Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d),
+  Q' := Q_(< d, < d) - Q_(< d, d) Q_(d, < d) \/ Q_(d d).
 $
-and the correction term can only be nonzero for pairs of parameters that were
-both neighbours of $y_d$. So integrating out a parameter connects all of its
-neighbours with each other. If we keep going and integrate out $y_d, y_(d-1),
-dots, y_(i+1)$, we get the graph of the marginal of $y_1, dots, y_i$, and the
-edges from $i$ to earlier parameters in that graph are the parents:
+and the correction term $Q_(< d, d) Q_(d, < d) \/ Q_(d d)$ can only be nonzero for pairs of parameters $y_z, y_w$ that 
+both neighboured $y_d$ in $G$. Specifically, for two variables $y_z, y_w$, the marginal precision entry is 
 $
-  P(i) = {j < i : (i, j) in G union "fill"}.
+ Q'_(z w) = Q_(z w) - Q_(z d) Q_(w d) \/ Q_(d d).
 $
-The new edges are called _fill_, and this is exactly the symbolic phase of a
+If either $Q_(z d)$ or $Q_(w d)$ are zero, then the correction is zero and $Q'_(z w)=Q_(z w)$. 
+But if both are connected to $y_d$ in $G$, then $Q'_(z w)$ is nonzero and 
+thus $G'$ has an edge between $y_z$ and $y_w$.
+If we keep going and integrate out $y_d, y_(d-1),
+dots, y_(i+1)$, we get the graph of the marginal of $y_1, dots, y_i$, and the nonzero
+edges from $y_i$ to $y_(< i)$ in its associated graph connect its parents:
+$
+  P(i) = {j < i : (i, j) in E(G) union "fill"}.
+$
+where _fill_ is the set of edges absent from $E(G)$ but present in the resulting graph. This is exactly the symbolic phase of a
 sparse Cholesky factorisation: $L$ is the Cholesky factor of $Q$ with the
 parameters eliminated from last to first, and its extra nonzeros are the usual
 fill-in.
 
 = Choosing the order
 
-How much fill we get depends a lot on the order of the parameters. A star is the
-simplest example: a hub $h$ that is connected to leaves $ell_1, dots, ell_k$,
-which are not connected to each other. If $h$ comes first, nothing is integrated
-out before the leaves are done, there is no fill, and every leaf just has $h$ as
-its parent. If $h$ comes last, it is integrated out first, which connects all
-the leaves with each other. Then leaf $ell_j$ has all earlier leaves as parents,
-and we have $k (k-1) \/ 2$ extra coefficients.
+If $Q$ is dense, then $B_(i j)$ will have $d (d-1) \/ 2$ nonzero values. In 
+sufficiently large models, this is too many entries for it to be computationally efficient
+to use at each MCMC draw. But let us 
+consider the case in which it is sparse.
+While a fixed $Q$ has a unique $L$, there is no necessary 
+ordering of the parameter vector $y$ we must abide by. 
+This permits us to seek a permutation $P$ such that $P Q P^T$ has a more sparse $L$ corresponding to it. Another way to think 
+about the possible permutations is to think about the different ways to
+factorize our multivariate Gaussian distribution. The full joint distribution is
+$
+p(y_0,y_1,dots,y_d) = p(y_i)p(y_j|y_i)p(y_k|y_j,y_i)...p(y_l|y_(-l))
+$ 
+for any permutation of $1:d$ we'd like. These permutations correspond to the
+different Cholesky factorizations of $P Q P^T$ for different values of $P$. 
+The number of nonzero values in the resulting $B$ is heavily dependent upon the 
+choice of ordering of this factorization.
+
+A star-shaped graph is the simplest illustration of this phenomenon. Consider a "hub" node 
+$h$ that is connected to "leaf" nodes $ell_1, dots, ell_k$, which are not connected to each 
+other. If $h$ comes first, we factorize the joint distribution as 
+$
+p(h)p(ell_1 | h) dots p(ell_k | h).
+$
+Each consecutive multiplicand is conditioned on only one element. If $h$ comes last, on the other hand,
+it is integrated out first. This connects all
+the leaves with each other and we get something like
+$
+p(ell_1)p(ell_2 | ell_1) dots p(ell_k | ell_(1 : k-1))p(h | ell_(1:k)).
+$
+
+Here, a leaf $ell_j$ has all earlier leaves as parents,
+and we have $k (k-1) \/ 2$ extra non-zero entries in $L$.
 
 #figure(
   fill-figure,
@@ -188,18 +230,21 @@ and we have $k (k-1) \/ 2$ extra coefficients.
   placement: auto,
 ) <fig:fill>
 
-Parameters that couple many others should come early. Hierarchical scale
+The goal is to find a factorization which minimizes the amount of conditioning required.
+This task is optimized by a well-developed theory of sparse Cholesky factorizations.
+This example motivates the principle that parameters that 
+interact with many others in the precision matrix should come early. Hierarchical scale
 parameters are the typical example. We use standard fill-reducing orderings in
-nutpie, METIS or AMD, applied to the reversed order. For instance, in centred
-eight schools, each $theta_j$ is connected to $mu$ and $log tau$, and $mu$ to
+nutpie, METIS or AMD, applied to the reversed order. For instance, in the centered
+eight schools model, each $theta_j$ is connected to $mu$ and $log tau$, and $mu$ to
 $log tau$. With the order $log tau, mu, theta_1, dots, theta_8$ there is no fill
 at all: $P(mu) = {log tau}$ and $P(theta_j) = {log tau, mu}$.
 
 The order also decides how sequential the map is. The inverse $F^(-1)$ is always
-fully parallelizable for each variable, but $F$ itself only variables whose
+fully parallelizable across variables, but in evaluating $F$ itself, only variables whose
 parents are already known can be computed together. The _level_ of a parameter
 is the length of its longest chain of parents, and the number of levels is the
-number of steps we can't parallelise. Eight schools has three.
+parallel depth of evaluating $F$. Eight schools has three.
 
 We will later see that the order has further consequences in the non-linear
 case, where it can also influence how complex the non-linear maps are. For this
@@ -212,6 +257,11 @@ fill-in.
 So far everything was Gaussian, and the map was linear. Triangular transport
 maps @ramgraber2026friendlyintroductiontriangulartransport generalize this
 construction to arbitrary (within reason) posteriors and nonlinear maps.
+
+In sufficiently large models, dense Q is too many entries for it to be computationally efficient
+to use a triangular map at each draw. But for most posterior distributions 
+over parameter spaces induced by Bayesian models, the majority of entries $Q_(i j)$ 
+are in fact exactly zero due to the model's graphical structure.
 
 Instead of the sparsity pattern of the precision matrix, we now use the
 structural sparsity of the Hessian. Two nodes in the graph $G$ are connected, if
@@ -244,10 +294,11 @@ $
   placement: auto,
 ) <fig:slices>
 
-In the linear case, the transformer is an inverse affine map, and the
-conditioner is a linear function of the parents:
+Depending on the type of transformer we're using, $T$ will be parametrized differently. We will use 
+$pi_i$ to refer to the parameters of the transformer acting on $y_i$. In the linear case, the transformer is 
+an inverse affine map, and the conditioner is a linear function of the parents:
 $
-  T(y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
+  T_"aff" (y; m, s) = "Affine"(e^s, m)^(-1)(y) = e^(-s) (y - m), \
   C(i, y_P(i)) = (m_i, s_i) = (mu_i + sum_(j in P(i)) b_(i j) (y_j - mu_j), -log d_i).
 $
 
@@ -267,7 +318,7 @@ $pi_i = sum_k C_k (i, y_P(i))$.
 
 = Choosing the transformer and conditioner
 
-We can control how expressive the preconditioner is, by making choices about
+We can control how expressive the preconditioner is by making choices about
 the transformer and the conditioner.
 
 We support four transformers: The simplest is to just stick with affine. With a
@@ -281,23 +332,24 @@ A single `sas` layer is a smooth, monotone map built by applying `asinh`,
 affinely changing its output, and applying `sinh` again. In the generative
 direction, from an adapted value $x$ to a target value $y$, it is
 $
-  T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
+  T_"sas" (y; pi) := T(y; m, s, alpha, beta, nu) = m + 2 s / gamma sinh(gamma "asinh"((x - nu) / 2) + 2 log delta), \
   gamma = exp("asinh"(alpha)), quad delta = exp("asinh"(beta)), quad
   s = exp(kappa "asinh"(sigma / kappa)).
 $
 Here $m$ and $nu$ are output and input shifts, $s$ is a positive scale, $gamma$
-controls tail weight, and $delta$ controls skewness. $kappa$ is a fixed hyper
-parameter that prevents exponential blowup of the scale for large inputs. By
-default $kappa = 3$. Setting all coefficients to zero gives the identity, and
-stacking layers composes these monotone shape changes. `asymmetric_sas` allows
-different tail-weight parameters on either side of a center, while `tangent_sas`
+controls tail weight, and $delta$ controls skewness. $kappa$ is a fixed hyperparameter 
+that prevents exponential blowup of the scale for large inputs. By
+default, $kappa = 3$. $T_"sas"$ is monotone in $y$, and setting all coefficients to zero gives 
+the identity, $T(y) = y$. Stacking `sas` layers composes these monotone shape changes. 
+
+`asymmetric_sas` allows different tail-weight parameters on either side of a center, while `tangent_sas`
 uses an alternative centered parameterization of skew and tail weight.
 
-The conditioner computes those coefficients from the parents. We have three
-different ways of doing that: a constant, a linear function of the parents, and
-a small MLP. The linear function can be split into a location skip and a scale
-skip, which are linear functions of the parents that add to the location and
-log-scale coefficients.
+The conditioner $C$ computes $pi_i$ as a function of $y_P(i)$. $C$ 
+can take three forms: it can be a constant, it can be a linear function of $y_P(i)$, or it can be 
+a small Multi-Layer Perceptron (MLP). The linear function can be split into a location skip and a scale
+skip, which are linear functions of the parents that add to the location parameters $m$ and the 
+log-scale coefficients $s$, respectively.
 
 All the pieces have their own ridge penalties, and the MLPs start with outputs
 close to zero. The first fits of a new flow only use the sparse linear part, and
@@ -327,8 +379,8 @@ $
 
 
 The parameters of the conditioners in $F$ can be optimized with first order
-methods like Adam or L-BFGS, but they tend to often stall long before we reach a
-good minimum. But we can make more use of the problem structure: On the adapted
+methods like Adam or L-BFGS, but they often tend to stall long before attaining a
+good minimum. But we can make more use of the problem structure: on the adapted
 space we have the metric of the standard normal, which we also use to define the
 Hamiltonian. The pullback of that to the parameters of $F$ gives us a natural
 metric on the parameter space. Since our objective is a non-linear least squares
@@ -343,12 +395,12 @@ for the conjugate gradient solve.
 
 = Implementation
 
-The loss function itself already contains the jacobian of $F$, so that gradients
+The loss function itself already contains the Jacobian of $F$, so that gradients
 of the loss with respect to the parameters of $F$ use second order information.
 As the loss function also makes heavy use of ragged arrays, it is not well-suited
 to current autodiff frameworks like Jax.
 
-We used a combination of hand-written jax code as reference and partially-LLM
+We used a combination of hand-written Jax code as reference and partially-LLM
 generated code for the derivatives in Rust. This allowed us reasonably quick
 iteration with verifiable results, but also decent run-time performance.
 
